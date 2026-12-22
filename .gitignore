@@ -1,0 +1,10 @@
+# 비밀번호와 총회 기록은 올리지 않습니다
+data/
+__pycache__/
+.env*
+.DS_Store
+# make_deploy.py 가 만드는 파일
+/khu-assembly/
+/학생회-전달용/
+/학생회-전달용*.zip
+.claude/settings.local.json

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#5e0712">
+<title>경희대학교 학생총회 실시간 현황</title>
+<meta name="description" content="경희대학교 학생총회 참석 인원과 장소, 시각을 실시간으로 확인하고 응원 한마디를 남겨 보세요.">
+<meta property="og:title" content="경희대학교 학생총회 실시간 현황">
+<meta property="og:description" content="지금 노천극장에 몇 명이 모였는지 확인하고 응원 한마디를 남겨 보세요.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%238e0e1c'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-dasharray='.1 5'%3E%3Cpath d='M5 23a11 11 0 0 1 22 0M10.500 23a5.500 5.500 0 0 1 11 0'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" integrity="sha384-GIdEBaqGN9mNkDkMkzMHW8EKUqtpPIe/sLj1X7DIrnc9uPtLROJgmuDlh+3rBw0j" crossorigin="anonymous">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top">
+<div class="sos-bar">
+  <button class="sos-open" id="sosOpen" type="button" aria-haspopup="dialog" aria-describedby="sosNote">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500 23 21.500H1z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M12 9v6" stroke="#d90019" stroke-width="2.600" stroke-linecap="round"/><circle cx="12" cy="18.300" r="1.500" fill="#d90019"/></svg>
+    <span id="sosLabel">응급상황 신고</span>
+  </button>
+  <p class="sos-note" id="sosNote">위중한 상황을 알리는 버튼입니다. 정말 위급할 때만 눌러 주세요.</p>
+</div>
+<section class="cheer-bar" aria-label="응원 한마디">
+  <div class="ticker" id="ticker"><p class="ticker-empty">첫 응원을 남기면 여기에 흐릅니다</p></div>
+  <form class="cheer-form" id="cheerForm">
+    <label class="sr" for="cheerText">응원 한마디</label>
+    <input id="cheerText" maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="경희 학우들에게 응원 한마디">
+    <button>응원 남기기</button>
+  </form>
+  <p class="cheer-note" id="cheerNote" role="status"></p>
+</section>
+</div>
+
+<dialog id="story" aria-labelledby="storyTitle">
+  <h2 id="storyTitle">스토리 이미지</h2>
+  <img id="storyImage" alt="지금 참석 인원을 담은 인스타그램 스토리용 이미지" width="1080" height="1920">
+  <p id="storyHelp"></p>
+  <button type="button" class="story-main" id="storyShare">인스타 스토리에 올리기</button>
+  <a class="story-save" id="storySave" download="khu-assembly.png">이미지 저장</a>
+  <button type="button" class="story-close" id="storyClose">닫기</button>
+</dialog>
+
+<dialog id="sos" aria-labelledby="sosTitle">
+  <div class="sos-head">
+    <h2 id="sosTitle">응급상황 신고</h2>
+    <button type="button" id="sosClose">닫기</button>
+  </div>
+  <p class="sos-hint">생명이 위급하면 119에 먼저 전화하세요. 이 신고는 총회 관계자에게만 전달되고 119로는 가지 않습니다.</p>
+  <form id="sosForm">
+    <fieldset>
+      <legend>몇 구역에 있나요?</legend>
+      <svg id="sosMap" aria-hidden="true"></svg>
+      <div class="chips">
+        <label><input type="radio" name="zone" value="A"><span>A구역</span></label>
+        <label><input type="radio" name="zone" value="B"><span>B구역</span></label>
+        <label><input type="radio" name="zone" value="C"><span>C구역</span></label>
+        <label><input type="radio" name="zone" value="D"><span>D구역</span></label>
+        <label><input type="radio" name="zone" value="E"><span>E구역</span></label>
+        <label><input type="radio" name="zone" value="" checked><span>모르겠음</span></label>
+      </div>
+    </fieldset>
+    <label for="sosPlace">구역 안에서 어디쯤인가요?</label>
+    <textarea id="sosPlace" rows="2" maxlength="100" placeholder="예: 무대 왼쪽, 앞에서 세 번째 줄"></textarea>
+    <fieldset>
+      <legend>어떤 상황인가요? (선택)</legend>
+      <div class="chips">
+        <label><input type="radio" name="what" value="사람이 쓰러짐"><span>사람이 쓰러짐</span></label>
+        <label><input type="radio" name="what" value="호흡 곤란"><span>호흡 곤란</span></label>
+        <label><input type="radio" name="what" value="부상"><span>부상</span></label>
+        <label><input type="radio" name="what" value="인파 밀집"><span>인파 밀집</span></label>
+        <label><input type="radio" name="what" value="화재"><span>화재</span></label>
+        <label><input type="radio" name="what" value="기타"><span>기타</span></label>
+      </div>
+    </fieldset>
+    <label for="sosDetail">더 알릴 내용 (선택)</label>
+    <input id="sosDetail" maxlength="200" autocomplete="off">
+    <p class="sos-error" id="sosError" role="alert"></p>
+    <button class="send">관계자에게 신고하기</button>
+  </form>
+  <div id="sosSent" hidden>
+    <p class="sos-state" id="sosState" role="status"></p>
+    <p id="sosMore"></p>
+    <button type="button" class="send" id="sosAgain">새로 신고하기</button>
+  </div>
+</dialog>
+
+<main>
+  <section class="hero" aria-labelledby="title">
+    <p class="status"><span class="dot" id="liveDot"></span><span id="status">불러오는 중</span></p>
+    <div class="brand"><img src="khu-seal.png" alt="경희대학교 대학휘장" width="360" height="240"><h1 id="title">경희대학교 학생총회</h1></div>
+    <div class="fan" id="theatre">
+      <canvas id="seats" role="img" aria-label="참석 인원을 불빛으로 나타낸 노천극장"></canvas>
+      <div class="inside">
+        <p class="count" id="count">–</p>
+        <p class="unit">명 참석</p>
+        <p class="percent" id="percent"></p>
+      </div>
+      <span class="gate" aria-hidden="true">입구</span>
+    </div>
+    <p class="remain" id="remain"></p>
+    <p class="basis" id="basis"></p>
+    <div class="share" role="group" aria-label="총회 현황 공유하기">
+      <button type="button" class="share-story" id="shareStory" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="3.500" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7v.01"/></svg>인스타 스토리</button>
+      <button type="button" id="shareLink"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M7.500 7.500 12 3l4.500 4.500M5 12v8.500h14V12"/></svg>링크 공유</button>
+    </div>
+    <p class="share-note" id="shareNote" role="status"></p>
+  </section>
+
+  <section class="where" aria-label="총회 장소와 시각">
+    <div>
+      <h2>장소</h2>
+      <p class="big" id="place"></p>
+      <a id="map" target="_blank" rel="noopener noreferrer">네이버 지도에서 보기</a>
+    </div>
+    <div>
+      <h2>시각</h2>
+      <p class="big" id="time"></p>
+      <a id="youtube" target="_blank" rel="noopener noreferrer" hidden>유튜브 라이브 보기</a>
+    </div>
+  </section>
+
+  <section class="agenda-band" aria-labelledby="agendaTitle">
+    <h2 id="agendaTitle">총회 안건</h2>
+    <ol class="agendas" id="agendas"></ol>
+  </section>
+
+  <section class="talk" aria-labelledby="talkTitle">
+    <h2 id="talkTitle">자유발언 신청</h2>
+    <form id="talkForm" hidden>
+      <div class="fields">
+        <div><label for="talkName">이름</label><input id="talkName" maxlength="20" autocomplete="name"></div>
+        <div><label for="talkDept">학과</label><input id="talkDept" maxlength="40" autocomplete="off"></div>
+        <div><label for="talkNumber">학번 2자리</label><input id="talkNumber" maxlength="2" placeholder="예: 23" inputmode="numeric" autocomplete="off"></div>
+      </div>
+      <label class="agree"><input type="checkbox" id="talkAgree"><span>이름, 학과, 학번을 발언 순서 확인에 쓰는 데 동의합니다. 총회 관계자만 볼 수 있고, 총회가 끝나면 삭제합니다.</span></label>
+      <p class="talk-error" id="talkError" role="alert"></p>
+      <button id="talkSend">자유발언 신청하기</button>
+    </form>
+    <div id="talkSent" role="status" hidden>
+      <p class="talk-state" id="talkState"></p>
+      <p id="talkMore"></p>
+      <button type="button" id="talkAgain" hidden>다시 신청하기</button>
+    </div>
+    <p id="talkClosed" hidden>지금은 자유발언 신청을 받지 않습니다.</p>
+  </section>
+
+  <section class="progress">
+    <h2>진행 단계</h2>
+    <ol class="steps" id="steps"></ol>
+  </section>
+</main>
+
+<footer>
+  <p>참석 인원은 현장 관계자가 입력한 값입니다. 정확한 결과는 총학생회 공지를 확인해 주세요.</p>
+</footer>
+<script src="theatre.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>학생총회 관계자</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" integrity="sha384-GIdEBaqGN9mNkDkMkzMHW8EKUqtpPIe/sLj1X7DIrnc9uPtLROJgmuDlh+3rBw0j" crossorigin="anonymous">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="head"><h1><img src="khu-seal.png" alt="" width="360" height="240">총회 관계자</h1><p id="me" hidden><b id="myName"></b> <button type="button" id="leave">나가기</button></p></header>
+
+<form id="login">
+  <label for="name">이름</label>
+  <input id="name" maxlength="20" autocomplete="off" placeholder="소통창에 표시됩니다">
+  <fieldset>
+    <legend>담당 구역</legend>
+    <div class="zone-choice">
+      <label><input type="radio" name="zone" value="A"><span>A</span></label>
+      <label><input type="radio" name="zone" value="B"><span>B</span></label>
+      <label><input type="radio" name="zone" value="C"><span>C</span></label>
+      <label><input type="radio" name="zone" value="D"><span>D</span></label>
+      <label><input type="radio" name="zone" value="E"><span>E</span></label>
+      <label class="none"><input type="radio" name="zone" value=""><span>담당 구역 없음</span></label>
+    </div>
+    <p class="sub">입구 쪽부터 A구역입니다. 표결할 때 먼저 선택되고, 소통창 이름 옆에 표시됩니다.</p>
+  </fieldset>
+  <label for="key">관계자 비밀번호</label>
+  <input id="key" type="password" autocomplete="current-password">
+  <button class="main">들어가기</button>
+</form>
+
+<div id="panel" hidden>
+  <p id="offline" role="alert" hidden>서버와 연결이 끊겨 새 응급 신고를 받지 못하고 있습니다. 다시 연결하는 중입니다.</p>
+  <button id="sosJump" hidden></button>
+
+  <div id="tab-sos" role="tabpanel" aria-labelledby="t-sos">
+  <section id="sosBox" aria-live="assertive">
+    <h2 id="sosTitle"></h2>
+    <div id="sosActive"></div>
+    <details id="sosOld" hidden><summary></summary><div id="sosDone"></div><button type="button" id="sosClear">처리 완료 내역 삭제</button></details>
+  </section>
+  <button id="notifyOn" hidden>응급 신고 알림 켜기</button>
+  <p id="notifyNote" class="sub" hidden></p>
+  </div>
+
+  <div id="tab-set" role="tabpanel" aria-labelledby="t-set" hidden>
+  <section class="card people">
+  <h2>전체 참석 인원</h2>
+  <p class="now"><span id="count"></span>명</p>
+  <div class="meter"><i id="meter"></i></div>
+  <p class="sub" id="sub"></p>
+  </section>
+
+  <section class="card">
+  <h2>입구에서 인원 추가</h2>
+  <div class="row plus">
+    <button data-n="1">+1</button><button data-n="5">+5</button><button data-n="10">+10</button><button data-n="50">+50</button>
+  </div>
+  <div class="row minus"><button data-n="-1">−1</button><button data-n="-10">−10</button></div>
+  <p class="sub" id="saved" role="status"></p>
+  <details class="exact"><summary>전체 인원을 직접 입력</summary>
+  <form id="setForm">
+    <label for="exact">전체 참석 인원</label>
+    <div class="row fit"><input id="exact" inputmode="numeric"><button>이 숫자로 바꾸기</button></div>
+  </form></details>
+  </section>
+
+  <section class="card">
+  <h2>진행 단계</h2>
+  <div class="stages" id="stages"></div>
+
+  </section>
+
+  <section class="card">
+  <h2>총회 정보</h2>
+  <form id="info">
+    <label for="place">장소</label><input id="place" maxlength="80">
+    <label for="mapUrl">네이버 지도 주소 (비워 두면 장소 이름으로 검색)</label><input id="mapUrl" inputmode="url" placeholder="https://naver.me/...">
+    <label for="at">시각</label><input id="at" type="datetime-local">
+    <label for="quorum">개회 정족수</label><input id="quorum" inputmode="numeric">
+    <label for="youtube">유튜브 라이브 주소 (없으면 비워 두기)</label><input id="youtube" inputmode="url">
+    <button class="main">총회 정보 저장</button>
+  </form>
+
+  </section>
+
+  <section class="card">
+  <h2>응원 관리</h2>
+  <button id="toggle"></button>
+  <div id="cheers"></div>
+  </section>
+  </div>
+
+  <div id="tab-vote" role="tabpanel" aria-labelledby="t-vote" hidden>
+  <section class="card" id="voteList">
+  <h2>표를 셀 안건</h2>
+  <p class="sub" id="voteEmpty">등록한 안건이 없습니다. 아래에서 안건을 먼저 추가하세요.</p>
+  <div id="agendaPick"></div>
+  </section>
+
+  <div id="voteBox" hidden>
+  <button type="button" id="voteBack">안건 목록으로</button>
+  <section class="card">
+  <h2 id="agendaName" tabindex="-1"></h2>
+  <h3>내 담당 구역</h3>
+  <div class="zone-pick" id="zonePick" role="group" aria-label="담당 구역 고르기"></div>
+  <p class="sub" id="zoneNote"></p>
+  <div id="ballot"></div>
+  <button id="voteApply" class="main"></button>
+  <p class="sub">담당 구역의 표를 이 숫자로 저장합니다. 다시 적용하면 고친 숫자로 바뀝니다.</p>
+  </section>
+
+  <section class="card people">
+  <h2 id="sumTitle"></h2>
+  <div class="sums" id="sums"></div>
+  <p class="sub" id="sumNote"></p>
+  <svg id="map" role="img" aria-label="구역별로 센 표의 수. 아래 목록에 같은 내용이 있습니다."></svg>
+  <ul id="zoneList"></ul>
+  <h3>결과</h3>
+  <div class="results" id="results" role="group" aria-label="안건 결과 고르기"></div>
+  <p class="sub" id="voteNote"></p>
+  <button id="voteClear" class="quiet">이 안건의 표 모두 지우기</button>
+  </section>
+  </div>
+
+  <section class="card" id="agendaEdit">
+  <h2>안건 관리</h2>
+  <div id="agendas"></div>
+  <button id="addAgenda">안건 추가</button>
+  <button class="main save" id="saveAgendas">안건 저장</button>
+  <p class="sub">저장한 안건 이름은 바로 학생 화면에 나갑니다.</p>
+  </section>
+  </div>
+
+  <div id="tab-talk" role="tabpanel" aria-labelledby="t-talk" hidden>
+    <section class="card people" id="talkNow"></section>
+    <section class="card"><h2 id="talkCount"></h2><div id="talkWait"></div></section>
+    <section class="card" id="talkDoneBox"><details><summary></summary><div id="talkDone"></div></details></section>
+    <section class="card">
+      <h2>신청 이름</h2>
+      <div class="talk-names" id="talkNames" role="group" aria-label="발언 신청 이름 고르기"></div>
+      <p class="sub">학생 화면의 신청 이름도 함께 바뀝니다.</p>
+      <h2 class="next">신청 관리</h2>
+      <button id="talkToggle"></button>
+      <button id="talkClear">신청 정보 모두 삭제</button>
+      <p class="sub">신청할 때 총회가 끝나면 삭제한다고 안내합니다. 총회가 끝나면 꼭 삭제해 주세요.</p>
+    </section>
+  </div>
+
+  <div id="tab-chat" role="tabpanel" aria-labelledby="t-chat" hidden>
+    <p class="sub">관계자에게만 보입니다. 최근 200개까지 남습니다.</p>
+    <div id="chat" role="log"></div>
+    <form id="chatForm"><p id="editBar" hidden>메시지 수정 중 <button type="button" id="editCancel">취소</button></p><label class="sr" for="chatText">메시지</label><input id="chatText" maxlength="300" autocomplete="off" enterkeyhint="send" placeholder="메시지"><button id="chatSend" class="main">보내기</button></form>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="관계자 메뉴">
+    <button role="tab" id="t-set" aria-controls="tab-set" aria-selected="false"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg><i class="badge" hidden></i></span><span>설정</span></button>
+    <button role="tab" id="t-vote" aria-controls="tab-vote" aria-selected="false"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.500v7h16v-7M2.500 13.500h19M8 13.500V3.500h8v10M10.300 8.300l1.400 1.400 2.300-2.700"/></svg><i class="badge" hidden></i></span><span>표결</span></button>
+    <button role="tab" id="t-sos" aria-controls="tab-sos" aria-selected="true"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 22 20.500H2zM12 10v4.500M12 17.500v.01"/></svg><i class="badge" hidden></i></span><span>위급</span></button>
+    <button role="tab" id="t-talk" aria-controls="tab-talk" aria-selected="false"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11.500a7 7 0 0 0 14 0M12 18.500V21.500"/></svg><i class="badge" hidden></i></span><span>발언</span></button>
+    <button role="tab" id="t-chat" aria-controls="tab-chat" aria-selected="false"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11.500H11L6.500 20.500V16.500H4z"/></svg><i class="badge" hidden></i></span><span>소통</span></button>
+  </nav>
+</div>
+<p id="msg" role="status" hidden></p>
+<dialog id="ask" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle"></h2><p id="askText"></p>
+  <div class="ask-buttons"><button type="button" id="askNo">취소</button><button type="button" id="askYes" class="main">삭제</button></div></dialog>
+
+<script src="theatre.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
