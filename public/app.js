@@ -15,7 +15,7 @@ const el = (tag, text, cls) => {
   return node;
 };
 
-/* ---------- 노천극장: 불빛 하나가 한 명, 전체 불빛의 수가 개회 정족수 ---------- */
+/* ---------- 선승관: 불빛 하나가 한 명, 전체 불빛의 수가 개회 정족수 ---------- */
 const canvas = $("seats");
 const ctx = canvas.getContext("2d");
 let plan = null, quorum = 0, shown = 0, target = 0, frame = 0, rings = [], started = false;
@@ -23,22 +23,16 @@ let plan = null, quorum = 0, shown = 0, target = 0, frame = 0, rings = [], start
 // 새로고침해도 불빛마다 같은 색이 나오도록 정해진 순서로 섞습니다.
 const scatter = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 function arrange(width, ratio, quorum) {
-  const { box, stage } = THEATRE, parts = [0, 1, 2, 3, 4], k = width / box.w, dense = Math.sqrt(quorum / 1300);
-  const size = Math.min(9, 5.7 / dense) * k;
-  // 정족수를 다섯 구역으로 똑같이 나누고, 남는 불빛은 가운데 구역부터 하나씩 더합니다.
-  const room = parts.map(() => Math.floor(quorum / 5));
-  [2, 1, 3, 0, 4].slice(0, quorum % 5).forEach((i) => room[i]++);
+  const { box } = HALL, k = width / box.w, size = Math.min(9, HALL.gap(quorum) * 0.36) * k;
   let id = 0;
-  // 무대 앞줄부터 한 줄씩, 같은 줄에서는 가운데에서 양쪽으로 켭니다.
-  const lights = parts.flatMap((i) => THEATRE.seats(i, room[i], dense)).sort((a, b) => a.t - b.t || Math.abs(a.x - stage.x) - Math.abs(b.x - stage.x))
-    .map(({ x, y }) => ({ x: (x - box.x) * k, y: (y - box.y) * k, warm: scatter(++id) < 0.6 }));
+  const lights = HALL.seats(quorum).map(({ x, y }) => ({ x: (x - box.x) * k, y: (y - box.y) * k, warm: scatter(++id) < 0.6 }));
   const g = Math.max(8, Math.ceil(size * 7 * ratio));
   const glow = document.createElement("canvas");
   glow.width = glow.height = g;
   const paint = glow.getContext("2d"), fade = paint.createRadialGradient(g / 2, g / 2, 0, g / 2, g / 2, g / 2);
   fade.addColorStop(0, "rgba(255,176,72,.5)"); fade.addColorStop(1, "rgba(255,150,50,0)");
   paint.fillStyle = fade; paint.fillRect(0, 0, g, g);
-  return { k, lights, size, glow, height: box.h * k, shapes: parts.map((i) => new Path2D(THEATRE.shape(i))) };
+  return { k, lights, size, glow, height: box.h * k, shapes: HALL.names.map((_, i) => new Path2D(HALL.shape(i))) };
 }
 
 function layoutLights() {
@@ -54,11 +48,13 @@ function layoutLights() {
 }
 
 function paintLights(c, { k, lights, size, glow, shapes }, count, shine = 1) {
-  const { box, stage } = THEATRE;
-  c.save(); c.scale(k, k); c.translate(-box.x, -box.y); c.lineWidth = 1.6 / k ** 0.5;
-  c.fillStyle = "#4b0610"; c.strokeStyle = "rgba(255,223,227,.3)";
+  const { box } = HALL, line = (d) => c.stroke(new Path2D(d));
+  c.save(); c.scale(k, k); c.translate(-box.x, -box.y); c.lineWidth = 1.6 / k ** 0.5; c.lineJoin = c.lineCap = "round";
+  c.strokeStyle = "rgba(255,223,227,.4)"; c.fillStyle = "rgba(66,4,12,.55)";
+  c.fill(new Path2D(HALL.outline)); line(HALL.outline);
+  c.fillStyle = "#430410"; c.strokeStyle = "rgba(255,223,227,.25)";
   for (const shape of shapes) { c.fill(shape); c.stroke(shape); }
-  c.beginPath(); c.arc(stage.x, stage.y, stage.r, 0, 7); c.fillStyle = "#74121f"; c.fill(); c.stroke();
+  c.fillStyle = "#7d1422"; c.strokeStyle = "rgba(255,223,227,.55)"; c.fill(new Path2D(HALL.stagePath)); line(HALL.stagePath);
   c.restore();
   const dots = (list, color, r) => {
     c.fillStyle = color;
@@ -117,6 +113,29 @@ function moveTo(count) {
 }
 
 /* ---------- 화면 그리기 ---------- */
+// 개회까지 무엇이 얼마나 남았는지. [글, 강조]의 목록이고 인스타 이미지에서도 씁니다.
+function remainParts({ people, colleges, open }) {
+  if (open) return [["개회 조건을 모두 "], ["채웠습니다", true]];
+  if (people && colleges) return [["개회까지 "], [`${num(people)}명`, true], [", "], [`단과대학 ${colleges}곳`, true], [" 남았습니다"]];
+  return [["개회까지 "], [people ? `${num(people)}명` : `단과대학 ${colleges}곳`, true], [" 남았습니다"]];
+}
+function drawColleges(s, now) {
+  $("collegeTotal").replaceChildren(el("b", `${num(now.count)}명`), ` / ${num(s.quorum)}명`);
+  $("collegeMet").replaceChildren(el("b", `${now.reached}곳`), ` / ${s.minColleges}곳`);
+  $("ruleTotal").classList.toggle("met", !now.people); $("ruleCollege").classList.toggle("met", !now.colleges);
+  $("colleges").replaceChildren(...s.colleges.map((c, i) => {
+    const li = el("li", null, now.met[i] ? "met" : ""), bar = el("span", null, "bar"), fill = el("i"), n = el("span", null, "n");
+    fill.style.width = Math.min(100, (s.counts[i] / c.need) * 100) + "%"; bar.append(fill);
+    n.append(el("b", num(s.counts[i])), ` / ${num(c.need)}명`);
+    li.append(el("span", c.name, "name"), n, bar);
+    if (now.met[i]) li.append(el("span", "기준 충족", "sr"));
+    return li;
+  }));
+  const other = s.counts[s.colleges.length];
+  $("collegeNote").textContent = `${s.colleges.length}개 단과대학 중 ${s.minColleges}곳 이상에서 소속 회원의 10% 이상이 참석하고, 전체 ${num(s.quorum)}명을 채워야 개회합니다.`
+    + (other ? ` 그 밖의 소속 ${num(other)}명도 전체 인원에 들어 있습니다.` : "");
+}
+
 function formatTime(at) {
   const [y, mo, d, h, mi] = at.split(/\D/).map(Number);
   const day = "일월화수목금토"[new Date(y, mo - 1, d).getDay()];
@@ -130,14 +149,13 @@ function render(s) {
 
   if (quorum !== s.quorum) { quorum = s.quorum; layoutLights(); }
   moveTo(s.count);
-  const left = s.quorum - s.count;
-  $("remain").replaceChildren(...(left > 0
-    ? [`개회 정족수 ${num(s.quorum)}명까지 `, el("b", `${num(left)}명`), " 남았습니다"]
-    : [`개회 정족수 ${num(s.quorum)}명을 `, el("b", "채웠습니다")]));
+  const now = opening(s);
+  $("remain").replaceChildren(...remainParts(now).map(([t, strong]) => (strong ? el("b", t) : t)));
+  drawColleges(s, now);
   const percent = Math.floor((s.count / s.quorum) * 1000) / 10;
   $("percent").textContent = percent + "%";
   $("basis").textContent = `불빛 하나가 한 명입니다.${s.updatedAt ? ` ${s.updatedAt.slice(11)} 기준` : ""}`;
-  canvas.setAttribute("aria-label", `노천극장 불빛 ${num(s.quorum)}개 중 ${num(Math.min(s.count, s.quorum))}개가 켜짐`);
+  canvas.setAttribute("aria-label", `선승관 불빛 ${num(s.quorum)}개 중 ${num(Math.min(s.count, s.quorum))}개가 켜짐`);
 
   $("place").textContent = s.place;
   $("map").href = s.mapUrl || "https://map.naver.com/p/search/" + encodeURIComponent(s.place);
@@ -271,7 +289,7 @@ async function checkSos() {
 // 구역 이름을 몰라도 고를 수 있게 신고 창에 작은 도면을 보여 줍니다.
 const sosZone = () => $("sosForm").querySelector("[name=zone]:checked").value;
 function drawSosMap() {
-  const { box, stage, gate } = THEATRE, now = sosZone();
+  const { box, stage } = HALL, now = sosZone();
   const svg = (tag, attrs, text) => {
     const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const k in attrs) n.setAttribute(k, attrs[k]);
@@ -279,10 +297,10 @@ function drawSosMap() {
     return n;
   };
   $("sosMap").setAttribute("viewBox", `${box.x - 6} ${box.y} ${box.w + 12} ${box.h}`);
-  $("sosMap").replaceChildren(svg("circle", { cx: stage.x, cy: stage.y, r: stage.r }),
-    svg("text", { x: stage.x, y: stage.y + 20, class: "cap" }, "무대"), svg("text", { x: gate.x - 40, y: gate.y + 20, class: "cap" }, "입구"),
-    ...["A", "B", "C", "D", "E"].flatMap((z, i) => {
-      const cls = z === now ? "on" : "", shape = svg("path", { d: THEATRE.shape(i), class: cls }), [x, y] = THEATRE.label(i);
+  $("sosMap").replaceChildren(svg("path", { d: HALL.outline, class: "wall" }), svg("path", { d: HALL.stagePath, class: "stage" }),
+    svg("text", { x: stage.x, y: stage.y + 20, class: "cap" }, "무대"), svg("text", { x: 500, y: 200, class: "cap" }, "2층"), svg("text", { x: 500, y: 361, class: "cap" }, "1층"),
+    ...HALL.names.flatMap((z, i) => {
+      const cls = z === now ? "on" : "", shape = svg("path", { d: HALL.shape(i), class: cls }), [x, y] = HALL.label(i);
       shape.onclick = () => { $("sosForm").querySelector(`[name=zone][value=${z}]`).checked = true; drawSosMap(); };
       return [shape, svg("text", { x, y: y + 26, class: cls }, z)];
     }));
@@ -389,8 +407,8 @@ const picture = (src) => new Promise((ok, fail) => { const i = new Image(); i.on
 // 인스타 스토리 크기(1080x1920). 위아래는 인스타 버튼에 가려지므로 비워 둡니다.
 async function makeStory(s) {
   const W = 1080, H = 1920, mid = W / 2, serif = "Hahmlet, serif", sans = '"Pretendard Variable", sans-serif';
-  const left = s.quorum - s.count, percent = Math.floor((s.count / s.quorum) * 1000) / 10 + "%";
-  const words = "경희대학교 학생총회 명 참석 개회 정족수까지 남았습니다 채웠습니다 기준 0123456789,.%:" + STATUS[s.stage] + s.place + formatTime(s.at);
+  const now = opening(s), percent = Math.floor((s.count / s.quorum) * 1000) / 10 + "%";
+  const words = "경희대학교 학생총회 명 참석 개회까지 조건을 모두 단과대학 곳 남았습니다 채웠습니다 기준 충족 이상 0123456789,.%:" + STATUS[s.stage] + s.place + formatTime(s.at);
   const [large] = await Promise.all([picture("khu-seal-large.webp"),
     document.fonts.load(`800 90px ${serif}`, words), document.fonts.load(`700 40px ${sans}`, words)]);
   const board = document.createElement("canvas"); board.width = W; board.height = H;
@@ -412,23 +430,20 @@ async function makeStory(s) {
   c.drawImage(large, mid - 440, 366, 150, 100);
   write("경희대학교 학생총회", 444, `800 78px ${serif}`, "#fff", "-3px", 700, mid + 84);
 
-  const wide = 1000, top = 540, fan = arrange(wide, 1, s.quorum), { box, stage } = THEATRE;
+  const wide = 720, top = 505, fan = arrange(wide, 1, s.quorum), { box, stage } = HALL;
   const at = (x, y) => [mid - wide / 2 + (x - box.x) * fan.k, top + (y - box.y) * fan.k];
   c.save(); c.translate(mid - wide / 2, top); paintLights(c, fan, s.count, 0.22); c.restore();
   const [sx, sy] = at(stage.x, stage.y);
-  write(num(s.count), sy + 10, `800 ${s.count > 999 ? 116 : 146}px ${serif}`, "#fff", "-7px", 390, sx);
-  write("명 참석", sy + 64, `700 40px ${sans}`, "#fff", "0px", 390, sx);
-  write(percent, sy + 122, `800 54px ${sans}`, "#ffd479", "-1px", 390, sx);
-  const under = top + fan.height + 74;
-  if (left > 0) {
-    const parts = [["정족수까지 ", "#fff"], [`${num(left)}명`, "#ffd479"], [" 남았습니다", "#fff"]];
-    c.font = `800 58px ${sans}`; if ("letterSpacing" in c) c.letterSpacing = "-1px";
-    let x = mid - parts.reduce((sum, [t]) => sum + c.measureText(t).width, 0) / 2;
-    c.textAlign = "left"; for (const [t, color] of parts) { c.fillStyle = color; c.fillText(t, x, under); x += c.measureText(t).width; } c.textAlign = "center";
-  } else write("개회 정족수를 채웠습니다", under, `800 58px ${sans}`, "#ffd479", "-1px");
-  write(formatTime(s.at), under + 84, `600 38px ${sans}`);
-  write(s.place, under + 136, `600 38px ${sans}`);
-  if (s.updatedAt) write(`${s.updatedAt.slice(5, 10).replace("-", ".")} ${s.updatedAt.slice(11)} 기준`, under + 190, `500 30px ${sans}`, "#f3c3ca");
+  write(num(s.count), sy + 20, `800 112px ${serif}`, "#fff", "-6px", 380, sx);
+  write(`명 참석  ${percent}`, sy + 68, `700 36px ${sans}`, "#ffd479", "0px", 380, sx);
+  const under = top + fan.height + 74, parts = remainParts(now);
+  c.font = `800 54px ${sans}`; if ("letterSpacing" in c) c.letterSpacing = "-1px";
+  let x = mid - parts.reduce((sum, [t]) => sum + c.measureText(t).width, 0) / 2;
+  c.textAlign = "left"; for (const [t, strong] of parts) { c.fillStyle = strong ? "#ffd479" : "#fff"; c.fillText(t, x, under); x += c.measureText(t).width; } c.textAlign = "center";
+  write(`기준을 채운 단과대학 ${now.reached}곳 (${s.minColleges}곳 이상 필요)`, under + 62, `600 36px ${sans}`);
+  write(formatTime(s.at), under + 128, `600 36px ${sans}`);
+  write(s.place, under + 178, `600 36px ${sans}`);
+  if (s.updatedAt) write(`${s.updatedAt.slice(5, 10).replace("-", ".")} ${s.updatedAt.slice(11)} 기준`, under + 226, `500 30px ${sans}`, "#f3c3ca");
   return new Promise((ok, fail) => board.toBlob((b) => (b ? ok(b) : fail(new Error("이미지를 만들지 못했습니다."))), "image/png"));
 }
 
@@ -487,5 +502,5 @@ document.addEventListener("visibilitychange", () => (document.hidden ? clearTime
 let lastWidth = 0;
 new ResizeObserver(() => {
   if (canvas.clientWidth !== lastWidth) { lastWidth = canvas.clientWidth; layoutLights(); cheerKey = null; if (last) setCheers(last); }
-}).observe($("theatre"));
+}).observe($("hall"));
 poll();

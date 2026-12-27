@@ -16,18 +16,6 @@
 <form id="login">
   <label for="name">이름</label>
   <input id="name" maxlength="20" autocomplete="off" placeholder="소통창에 표시됩니다">
-  <fieldset>
-    <legend>담당 구역</legend>
-    <div class="zone-choice">
-      <label><input type="radio" name="zone" value="A"><span>A</span></label>
-      <label><input type="radio" name="zone" value="B"><span>B</span></label>
-      <label><input type="radio" name="zone" value="C"><span>C</span></label>
-      <label><input type="radio" name="zone" value="D"><span>D</span></label>
-      <label><input type="radio" name="zone" value="E"><span>E</span></label>
-      <label class="none"><input type="radio" name="zone" value=""><span>담당 구역 없음</span></label>
-    </div>
-    <p class="sub">입구 쪽부터 A구역입니다. 표결할 때 먼저 선택되고, 소통창 이름 옆에 표시됩니다.</p>
-  </fieldset>
   <label for="key">관계자 비밀번호</label>
   <input id="key" type="password" autocomplete="current-password">
   <button class="main">들어가기</button>
@@ -53,15 +41,14 @@
   <p class="now"><span id="count"></span>명</p>
   <div class="meter"><i id="meter"></i></div>
   <p class="sub" id="sub"></p>
+  <p class="sub" id="subMet"></p>
+  <p id="openNow"></p>
   </section>
 
   <section class="card">
-  <h2>입구에서 인원 추가</h2>
-  <div class="row plus">
-    <button data-n="1">+1</button><button data-n="5">+5</button><button data-n="10">+10</button><button data-n="50">+50</button>
-  </div>
-  <div class="row minus"><button data-n="-1">−1</button><button data-n="-10">−10</button></div>
+  <h2>단과대학별 참석 인원</h2>
   <p class="sub" id="saved" role="status"></p>
+  <div id="collegeRows"></div>
   <details class="exact"><summary>전체 인원을 직접 입력</summary>
   <form id="setForm">
     <label for="exact">전체 참석 인원</label>
@@ -76,12 +63,22 @@
   </section>
 
   <section class="card">
+  <h2>개회 조건</h2>
+  <p class="sub">두 조건을 모두 채워야 학생 화면에 충족으로 나옵니다.</p>
+  <form id="rule">
+    <label for="quorum">전체 정족수</label><input id="quorum" inputmode="numeric">
+    <label for="minColleges">기준을 채워야 하는 단과대학 수</label><input id="minColleges" inputmode="numeric">
+    <details class="exact"><summary>단과대학별 기준 인원 (소속 회원의 10%)</summary><div id="needs"></div></details>
+    <button class="main">개회 조건 저장</button>
+  </form>
+  </section>
+
+  <section class="card">
   <h2>총회 정보</h2>
   <form id="info">
     <label for="place">장소</label><input id="place" maxlength="80">
     <label for="mapUrl">네이버 지도 주소 (비워 두면 장소 이름으로 검색)</label><input id="mapUrl" inputmode="url" placeholder="https://naver.me/...">
     <label for="at">시각</label><input id="at" type="datetime-local">
-    <label for="quorum">개회 정족수</label><input id="quorum" inputmode="numeric">
     <label for="youtube">유튜브 라이브 주소 (없으면 비워 두기)</label><input id="youtube" inputmode="url">
     <button class="main">총회 정보 저장</button>
   </form>
@@ -106,20 +103,18 @@
   <button type="button" id="voteBack">안건 목록으로</button>
   <section class="card">
   <h2 id="agendaName" tabindex="-1"></h2>
-  <h3>내 담당 구역</h3>
-  <div class="zone-pick" id="zonePick" role="group" aria-label="담당 구역 고르기"></div>
-  <p class="sub" id="zoneNote"></p>
+  <h3>내가 센 표</h3>
+  <p class="sub" id="voteMine"></p>
   <div id="ballot"></div>
   <button id="voteApply" class="main"></button>
-  <p class="sub">담당 구역의 표를 이 숫자로 저장합니다. 다시 적용하면 고친 숫자로 바뀝니다.</p>
+  <p class="sub">관계자들이 적용한 표를 모두 더해 집계합니다. 서로 겹치지 않게 나눠서 세어 주세요.</p>
   </section>
 
   <section class="card people">
   <h2 id="sumTitle"></h2>
   <div class="sums" id="sums"></div>
   <p class="sub" id="sumNote"></p>
-  <svg id="map" role="img" aria-label="구역별로 센 표의 수. 아래 목록에 같은 내용이 있습니다."></svg>
-  <ul id="zoneList"></ul>
+  <ul id="tallyList"></ul>
   <h3>결과</h3>
   <div class="results" id="results" role="group" aria-label="안건 결과 고르기"></div>
   <p class="sub" id="voteNote"></p>
@@ -169,7 +164,7 @@
 <dialog id="ask" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle"></h2><p id="askText"></p>
   <div class="ask-buttons"><button type="button" id="askNo">취소</button><button type="button" id="askYes" class="main">삭제</button></div></dialog>
 
-<script src="theatre.js"></script>
+<script src="hall.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

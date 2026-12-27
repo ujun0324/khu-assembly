@@ -29,16 +29,23 @@ RESULTS = ("표결 전", "가결", "부결")
 TALK, TALK_STATUS, MAX_TALKS = "khu:talk", "khu:talk-status", 300  # 발언 신청. 개인정보라 관계자에게만 보냅니다.
 TALK_NAMES = ("자유발언", "찬반토론 발언")  # 관계자가 고르는 발언 신청의 이름
 MAX_CHEER, KEEP_CHEERS, KEEP_SOS, KEEP_CHAT = 60, 1000, 1000, 200
-ZONES = tuple("ABCDE")  # 노천극장 좌석 구역. 표결할 때 구역별로 표를 셉니다.
-VOTES, CHOICES = "khu:votes", (("yes", "찬성"), ("no", "반대"), ("abstain", "기권"))  # 구역별 표. 관계자에게만 보냅니다.
+ZONES = tuple("ABCDEFG")  # 선승관 좌석 구역(A, E: 1층 양옆 관람석, B~D: 1층 바닥, F, G: 2층). 학생이 응급 신고할 때 고릅니다.
+# 단과대학과 소속 회원의 10%에 해당하는 인원. 인원은 관계자 화면의 개회 조건에서 바꿀 수 있습니다.
+COLLEGES = (("공과대학", 349), ("국제대학", 70), ("생명과학대학", 105), ("소프트웨어융합대학", 120), ("예술·디자인대학", 202),
+            ("외국어대학", 147), ("응용과학대학", 79), ("전자정보대학", 142), ("체육대학", 176))
+GROUPS = len(COLLEGES) + 1  # 마지막 칸은 9개 단과대학에 속하지 않는 참석자입니다. 전체 인원에만 더합니다.
+VOTES, CHOICES = "khu:votes", (("yes", "찬성"), ("no", "반대"), ("abstain", "기권"))  # 관계자마다 센 표. 관계자에게만 보냅니다.
 SESSION_SECONDS, MAX_FAILS = 12 * 3600, 20
 
 # 처음 켰을 때의 값. 이후에는 관계자 화면에서 바꾼 값이 우선합니다.
 DEFAULTS = {
-    "count": "0",
-    "quorum": "1137",
+    **{"in:%d" % i: "0" for i in range(GROUPS)},
+    **{"need:%d" % i: str(n) for i, (_, n) in enumerate(COLLEGES)},
+    "adjust": "0",  # 전체 인원을 직접 고쳤을 때 단과대학별 합계와의 차이
+    "quorum": "1415",
+    "minColleges": "5",
     "stage": "준비",
-    "place": "경희대학교 국제캠퍼스",
+    "place": "경희대학교 선승관",
     "mapUrl": "",
     "at": "2026-12-28 19:00",
     "youtube": "https://youtube.com/@khu_vou",
@@ -250,9 +257,11 @@ def read_state(limit=40):
     for a in agendas:
         ballots = votes.get(a["id"], {}).values() if a["result"] != RESULTS[0] else ()
         a.update({f: sum(b[f] for b in ballots) if ballots else None for f, _ in CHOICES})
+    counts = [max(0, int(s["in:%d" % i])) for i in range(GROUPS)]
     return {
-        "count": max(0, int(s["count"])), "updatedAt": s["updatedAt"],
-        "quorum": int(s["quorum"]), "stage": s["stage"],
+        "count": max(0, sum(counts) + int(s["adjust"])), "counts": counts, "adjust": int(s["adjust"]), "updatedAt": s["updatedAt"],
+        "colleges": [{"name": name, "need": int(s["need:%d" % i])} for i, (name, _) in enumerate(COLLEGES)],
+        "quorum": int(s["quorum"]), "minColleges": int(s["minColleges"]), "stage": s["stage"],
         "place": s["place"], "mapUrl": s["mapUrl"], "at": s["at"], "youtube": s["youtube"],
         "cheersOpen": s["cheersOpen"] == "1", "talkOpen": s["talkOpen"] == "1", "talkName": s["talkName"],
         "agendas": agendas, "poll": POLL_SECONDS,
@@ -402,23 +411,21 @@ def check_session(session):
     staff = store.run(("GET", session))[0]
     if not staff:
         raise ApiError(401, "다시 로그인하세요.")
-    zone, _, name = staff.partition("|")  # 로그인할 때 고른 담당 구역과 이름
-    return name, zone
+    return staff
 
 
 def login(body, who):
     token = secrets.token_urlsafe(32)
     session = session_key({"token": token})
     name = text(body.get("name"), 20, "이름")
-    zone = check_zone(body, optional=True)
     slot = "khu:fail:" + who
     tries = int(store.run(("SET", slot, 0, "EX", 600, "NX"), ("INCR", slot))[1])
     if tries > MAX_FAILS:
         raise ApiError(429, "비밀번호를 여러 번 틀렸습니다. 10분 뒤에 다시 시도하세요.")
     if not hmac.compare_digest(str(body.get("key", "")).encode("utf-8", "replace"), admin_key().encode()):
         raise ApiError(401, "비밀번호가 맞지 않습니다.")
-    store.run(("DEL", slot), ("SET", session, zone + "|" + name, "EX", SESSION_SECONDS))
-    return {**admin("get", {}, name, zone), "token": token}
+    store.run(("DEL", slot), ("SET", session, name, "EX", SESSION_SECONDS))
+    return {**admin("get", {}, name), "token": token}
 
 
 def read_chat():
@@ -445,20 +452,12 @@ def own_message(body, staff):
     raise ApiError(404, "이미 지워진 메시지입니다.")
 
 
-def check_zone(body, optional=False):
-    # optional: 구역이 없는 경우는 빈 글자("")로 분명히 보내야 합니다.
-    zone = body.get("zone")
-    if zone in ZONES or (optional and zone == ""):
-        return zone
-    raise ApiError(400, "담당 구역을 고르세요.")
-
-
 def read_votes():
     flat = store.run(("HGETALL", VOTES))[0] or []
     votes = {}
     for key, value in zip(flat[::2], flat[1::2]):
-        agenda, zone = key.split("|")
-        votes.setdefault(agenda, {})[zone] = json.loads(value)
+        agenda, _, name = key.partition("|")
+        votes.setdefault(agenda, {})[name] = json.loads(value)
     return votes
 
 
@@ -471,26 +470,48 @@ def find_agenda(body):
 
 
 def everything():
-    return {**read_state(200), "zones": list(ZONES), "talkNames": list(TALK_NAMES), "votes": read_votes(), "sos": read_sos(), "talks": read_talks(), "chat": read_chat()}
+    return {**read_state(200), "talkNames": list(TALK_NAMES), "votes": read_votes(), "sos": read_sos(), "talks": read_talks(), "chat": read_chat()}
 
 
-def admin(action, body, staff, zone=""):
+def clear_votes(agenda):
+    names = read_votes().get(agenda, {})
+    if names:
+        store.run(*[("HDEL", VOTES, "%s|%s" % (agenda, name)) for name in names])
+
+
+def admin(action, body, staff):
     if action == "get":
-        return {**recent("all", everything), "me": staff, "myZone": zone}
+        return {**recent("all", everything), "me": staff}
     save = {}
     if action == "add":
-        n = whole(body.get("n"), -1000, 1000, "인원")
+        # adds: {"단과대학 번호": 더할 인원}. 여러 단과대학을 한 번에 보낼 수 있습니다.
+        adds = body.get("adds")
+        if not isinstance(adds, dict) or not adds or not set(adds) <= {str(i) for i in range(GROUPS)}:
+            raise ApiError(400, "단과대학을 고르세요.")
+        adds = {i: whole(n, -1000, 1000, "인원") for i, n in adds.items()}
         # 연결이 끊겨 같은 적용을 다시 보내도 두 번 더해지지 않습니다.
         op = body.get("op")
         if op is not None and not (isinstance(op, str) and re.fullmatch(r"[0-9a-f]{32}", op)):
             raise ApiError(400, "요청 형식이 올바르지 않습니다.")
         if op is None or store.run(("SET", "khu:add:" + op, 1, "EX", 6 * 3600, "NX"))[0]:
-            total = store.run(("HINCRBY", STATE, "count", n))[0]
-            if total < 0:
-                store.run(("HINCRBY", STATE, "count", -total))
+            totals = store.run(*[("HINCRBY", STATE, "in:" + i, n) for i, n in adds.items()])
+            below = [("HINCRBY", STATE, "in:" + i, -t) for i, t in zip(adds, totals) if t < 0]
+            if below:
+                store.run(*below)
             save = {"updatedAt": now_kst()}
     elif action == "set":
-        save = {"count": whole(body.get("n"), 0, 50000, "인원"), "updatedAt": now_kst()}
+        # 전체 인원만 고칩니다. 단과대학별 인원은 그대로 두고, 0명으로 고칠 때만 모두 0명으로 돌립니다.
+        n = whole(body.get("n"), 0, 50000, "전체 참석 인원")
+        save = {"adjust": n - sum(read_state(1)["counts"]) if n else 0, "updatedAt": now_kst()}
+        if not n:
+            save.update({"in:%d" % i: 0 for i in range(GROUPS)})
+    elif action == "rule":
+        needs = body.get("needs")
+        if not isinstance(needs, list) or len(needs) != len(COLLEGES):
+            raise ApiError(400, "단과대학별 기준 인원을 모두 입력하세요.")
+        save = {"quorum": whole(body.get("quorum"), 1, 20000, "전체 정족수"),
+                "minColleges": whole(body.get("minColleges"), 0, len(COLLEGES), "필요한 단과대학 수"),
+                **{"need:%d" % i: whole(n, 1, 20000, COLLEGES[i][0]) for i, n in enumerate(needs)}}
     elif action == "stage":
         if body.get("stage") not in STAGES:
             raise ApiError(400, "없는 단계입니다.")
@@ -507,8 +528,7 @@ def admin(action, body, staff, zone=""):
         map_url = text(body.get("mapUrl"), 1000, "네이버 지도 주소", required=False)
         if map_url and not re.match(r"https://((m\.)?map\.naver\.com|naver\.me)/", map_url):
             raise ApiError(400, "지도 주소는 https://map.naver.com/ 또는 https://naver.me/ 로 시작해야 합니다.")
-        save = {"place": text(body.get("place"), 80, "장소"), "mapUrl": map_url, "at": at, "youtube": youtube,
-                "quorum": whole(body.get("quorum"), 1, 20000, "개회 정족수")}
+        save = {"place": text(body.get("place"), 80, "장소"), "mapUrl": map_url, "at": at, "youtube": youtube}
     elif action == "agendas":
         items = body.get("agendas")
         if not isinstance(items, list) or len(items) > 10 or not all(isinstance(a, dict) for a in items):
@@ -522,16 +542,16 @@ def admin(action, body, staff, zone=""):
             clean.append({**row, "title": text(a.get("title"), 200, "안건")})
         save = {"agendas": json.dumps(clean, ensure_ascii=False)}
         for gone in old:
-            store.run(*[("HDEL", VOTES, "%s|%s" % (gone, z)) for z in ZONES])
+            clear_votes(gone)
     elif action == "vote":
-        # 구역마다 따로 저장하므로 여러 구역에서 동시에 적용해도 서로 덮어쓰지 않습니다.
-        counted, (agenda, _) = check_zone(body), find_agenda(body)
+        # 관계자 이름마다 따로 저장해 더하므로 여러 명이 동시에 적용해도 서로 덮어쓰지 않습니다.
+        agenda, _ = find_agenda(body)
         ballot = {f: whole(body.get(f), 0, 10000, label) for f, label in CHOICES}
-        store.run(("HSET", VOTES, "%s|%s" % (agenda["id"], counted),
-                   json.dumps({**ballot, "at": now_kst(), "by": staff}, ensure_ascii=False)))
+        store.run(("HSET", VOTES, "%s|%s" % (agenda["id"], staff),
+                   json.dumps({**ballot, "at": now_kst()})))
     elif action == "voteClear":
         agenda, _ = find_agenda(body)
-        store.run(*[("HDEL", VOTES, "%s|%s" % (agenda["id"], z)) for z in ZONES])
+        clear_votes(agenda["id"])
     elif action == "voteResult":
         if body.get("result") not in RESULTS:
             raise ApiError(400, "안건 결과를 선택하세요.")
@@ -573,7 +593,7 @@ def admin(action, body, staff, zone=""):
         store.run(("DEL", TALK, TALK_STATUS))
         save = {"talkNo": 0}
     elif action == "chat":
-        message = {"id": secrets.token_hex(6), "at": now_kst(), "name": staff, "zone": zone,
+        message = {"id": secrets.token_hex(6), "at": now_kst(), "name": staff,
                    "text": text(body.get("text"), 300, "메시지")}
         store.run(("LPUSH", CHAT, json.dumps(message, ensure_ascii=False)), ("LTRIM", CHAT, 0, KEEP_CHAT - 1))
     elif action == "chatEdit":
@@ -586,7 +606,7 @@ def admin(action, body, staff, zone=""):
         raise ApiError(400, "없는 요청입니다.")
     if save:
         store.run(("HSET", STATE, *[x for pair in save.items() for x in pair]))
-    return {**everything(), "me": staff, "myZone": zone}
+    return {**everything(), "me": staff}
 
 
 class handler(BaseHTTPRequestHandler):
@@ -658,11 +678,11 @@ class handler(BaseHTTPRequestHandler):
             if action == "login":
                 return login(body, self.who())
             session = session_key(body)
-            staff, zone = check_session(session)
+            staff = check_session(session)
             if action == "logout":
                 store.run(("DEL", session))
                 return {}
-            return admin(action, body, staff, zone)
+            return admin(action, body, staff)
 
         def work_and_refresh():
             try:
