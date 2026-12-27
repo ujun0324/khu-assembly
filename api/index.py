@@ -47,7 +47,7 @@ DEFAULTS = {
     "stage": "준비",
     "place": "경희대학교 선승관",
     "mapUrl": "",
-    "at": "2026-12-28 19:00",
+    "at": "2026-12-28 18:00",
     "youtube": "https://youtube.com/@khu_vou",
     "updatedAt": "2026-12-22 21:36",
     "cheersOpen": "1",
