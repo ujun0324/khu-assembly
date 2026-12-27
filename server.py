@@ -19,6 +19,10 @@ class Site(api.handler, SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         SimpleHTTPRequestHandler.__init__(self, *args, directory=os.path.join(ROOT, "public"), **kwargs)
 
+    # 윈도우에서는 .js 형식이 잘못 등록되어 있을 수 있어 직접 정합니다.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".css": "text/css",
+                      ".html": "text/html", ".png": "image/png", ".webp": "image/webp"}
+
     timeout = 20  # 연결만 잡고 있는 접속을 끊습니다.
 
     def end_headers(self):
